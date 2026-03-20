@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>写给宝宝</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #04000a;
+  color: #fff;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  user-select: none;
+}
+
+/* ── Star canvas ── */
+#canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ── Intro ── */
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #04000a;
+  cursor: pointer;
+  transition: opacity 1.8s ease;
+}
+#intro.out { opacity: 0; pointer-events: none; }
+
+.intro-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.5em;
+  color: rgba(180,140,255,0.5);
+  margin-bottom: 28px;
+  text-transform: uppercase;
+}
+.intro-title {
+  font-size: clamp(24px, 5vw, 56px);
+  font-weight: 200;
+  letter-spacing: 0.35em;
+  color: #fff;
+  text-shadow: 0 0 40px rgba(130,80,240,0.9), 0 0 100px rgba(80,130,255,0.4);
+  margin-bottom: 12px;
+}
+.intro-date {
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  color: rgba(255,255,255,0.25);
+  margin-bottom: 80px;
+}
+.intro-hint {
+  font-size: 12px;
+  letter-spacing: 0.4em;
+  color: rgba(255,255,255,0.2);
+  animation: blink 2.4s ease-in-out infinite;
+}
+@keyframes blink {
+  0%,100% { opacity: 0.2; }
+  50%      { opacity: 0.7; }
+}
+
+/* ── Chapter bar (top) ── */
+#chapter-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  z-index: 10;
+  background: linear-gradient(to bottom, rgba(4,0,10,0.92) 0%, transparent 100%);
+}
+#chapter-name {
+  font-size: 11px;
+  letter-spacing: 0.5em;
+  color: rgba(190,150,255,0.85);
+}
+#counter {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: rgba(255,255,255,0.2);
+}
+
+/* ── Slideshow ── */
+#slideshow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 48px 110px;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  pointer-events: none;
+}
+.slide.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.slide img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+  box-shadow:
+    0 0  50px rgba(110, 60, 210, 0.35),
+    0 0 120px rgba(60, 100, 240, 0.18),
+    0 24px 60px rgba(0,0,0,0.7);
+  display: block;
+}
+
+/* ── Caption bar (bottom) ── */
+#caption-bar {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  z-index: 10;
+  background: linear-gradient(to top, rgba(4,0,10,0.96) 0%, transparent 100%);
+}
+#cap-date {
+  font-size: 10px;
+  letter-spacing: 0.5em;
+  color: rgba(255,255,255,0.28);
+}
+#cap-text {
+  font-size: clamp(13px, 2.2vw, 19px);
+  letter-spacing: 0.18em;
+  color: rgba(255,255,255,0.88);
+  font-weight: 300;
+  text-shadow: 0 0 20px rgba(130,80,240,0.45);
+  text-align: center;
+  padding: 0 40px;
+  transition: opacity 0.5s;
+}
+
+/* ── Progress bar ── */
+#progress {
+  position: fixed;
+  bottom: 0; left: 0;
+  height: 2px;
+  width: 0%;
+  background: linear-gradient(to right, #7b2d9e, #2060e8, #a060ff);
+  z-index: 20;
+  box-shadow: 0 0 8px rgba(130,80,240,0.7);
+}
+
+/* ── Nav dots ── */
+#dots {
+  position: fixed;
+  bottom: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  z-index: 10;
+  max-width: 90vw;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.dot {
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.18);
+  transition: all 0.35s ease;
+  flex-shrink: 0;
+}
+.dot.active {
+  background: rgba(180,140,255,0.9);
+  box-shadow: 0 0 6px rgba(130,80,240,0.9);
+  width: 14px;
+  border-radius: 2px;
+}
+.dot.chapter-start {
+  background: rgba(180,140,255,0.35);
+}
+
+/* ── Click nav zones ── */
+.nav-zone {
+  position: fixed;
+  top: 52px; bottom: 100px;
+  width: 20%;
+  z-index: 5;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.nav-zone:hover { opacity: 1; }
+#nav-prev { left: 0; }
+#nav-next { right: 0; }
+.nav-arrow {
+  font-size: 36px;
+  color: rgba(255,255,255,0.4);
+  text-shadow: 0 0 20px rgba(130,80,240,0.6);
+}
+
+/* ── Chapter transition overlay ── */
+#chapter-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4,0,10,0);
+  pointer-events: none;
+  transition: background 0.6s ease;
+}
+#chapter-overlay.show {
+  background: rgba(4,0,10,0.85);
+}
+#chapter-label {
+  font-size: clamp(18px, 4vw, 48px);
+  letter-spacing: 0.5em;
+  color: rgba(255,255,255,0);
+  font-weight: 200;
+  text-shadow: 0 0 40px rgba(130,80,240,0.8);
+  transition: color 0.8s ease;
+}
+#chapter-overlay.show #chapter-label {
+  color: rgba(255,255,255,0.9);
+}
+
+/* ── Proposal screen ── */
+#proposal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #04000a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2.5s ease;
+  text-align: center;
+  padding: 40px;
+}
+#proposal.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+.p-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.6em;
+  color: rgba(190,150,255,0.6);
+  margin-bottom: 36px;
+}
+.p-main {
+  font-size: clamp(28px, 6vw, 72px);
+  font-weight: 200;
+  letter-spacing: 0.2em;
+  line-height: 1.5;
+  color: #fff;
+  text-shadow:
+    0 0 40px rgba(130,80,240,0.9),
+    0 0 80px rgba(80,130,255,0.5),
+    0 0 140px rgba(190,150,255,0.3);
+  margin-bottom: 8px;
+}
+.p-ring {
+  font-size: clamp(52px, 9vw, 100px);
+  margin: 36px 0;
+  animation: ring-glow 2.2s ease-in-out infinite;
+  cursor: pointer;
+  display: inline-block;
+}
+@keyframes ring-glow {
+  0%,100% { transform: scale(1) rotate(-5deg);   filter: drop-shadow(0 0 18px rgba(255,200,80,0.5)); }
+  50%      { transform: scale(1.1) rotate(5deg);  filter: drop-shadow(0 0 40px rgba(255,200,80,1)); }
+}
+.p-btn {
+  margin-top: 8px;
+  padding: 15px 72px;
+  border: 1px solid rgba(190,150,255,0.35);
+  border-radius: 60px;
+  font-size: clamp(14px, 2.2vw, 18px);
+  letter-spacing: 0.5em;
+  color: rgba(255,255,255,0.88);
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.4s ease;
+}
+.p-btn:hover {
+  background: rgba(130,80,240,0.25);
+  border-color: rgba(190,150,255,0.8);
+  box-shadow: 0 0 36px rgba(130,80,240,0.4);
+}
+
+/* ── Memory card ── */
+#memory-card {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #04000a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2s ease;
+  padding: 48px 10vw;
+  cursor: pointer;
+  text-align: center;
+}
+#memory-card.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mem-line {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 1s ease, transform 1s ease;
+  line-height: 2;
+}
+.mem-line.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.mem-line.big {
+  font-size: clamp(16px, 3vw, 26px);
+  font-weight: 200;
+  letter-spacing: 0.2em;
+  color: rgba(255,255,255,0.92);
+  text-shadow: 0 0 24px rgba(130,80,240,0.4);
+  margin-bottom: 4px;
+}
+.mem-line.small {
+  font-size: clamp(12px, 1.8vw, 16px);
+  letter-spacing: 0.22em;
+  color: rgba(255,255,255,0.48);
+  margin-bottom: 2px;
+}
+.mem-line.spacer { margin-bottom: 24px; }
+.mem-hint {
+  margin-top: 48px;
+  font-size: 11px;
+  letter-spacing: 0.5em;
+  color: rgba(255,255,255,0.18);
+  opacity: 0;
+  transition: opacity 1s ease;
+  animation: blink 2.4s ease-in-out infinite;
+}
+.mem-hint.visible { opacity: 1; }
+
+/* ── Yes screen ── */
+#yes-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #04000a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.8s ease;
+  text-align: center;
+}
+#yes-screen.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+.y-hearts {
+  font-size: clamp(40px, 7vw, 70px);
+  letter-spacing: 16px;
+  animation: hearts-float 3s ease-in-out infinite;
+}
+@keyframes hearts-float {
+  0%,100% { transform: translateY(0px); }
+  50%      { transform: translateY(-14px); }
+}
+.y-main {
+  font-size: clamp(22px, 5vw, 56px);
+  font-weight: 200;
+  letter-spacing: 0.3em;
+  color: #fff;
+  margin-top: 36px;
+  text-shadow: 0 0 50px rgba(255,130,180,0.7);
+}
+.y-sub {
+  font-size: clamp(12px, 1.8vw, 16px);
+  letter-spacing: 0.3em;
+  color: rgba(255,255,255,0.35);
+  margin-top: 20px;
+}
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- Intro -->
+<div id="intro">
+  <div class="intro-eyebrow">for 宝宝</div>
+  <div class="intro-title">我们的故事</div>
+  <div class="intro-date">2024 · 04 · 13 &nbsp;—&nbsp; 至今</div>
+  <div class="intro-hint">· 点击开始 ·</div>
+</div>
+
+<!-- Chapter bar -->
+<div id="chapter-bar">
+  <div id="chapter-name">· 初遇 ·</div>
+  <div id="counter">1 / 58</div>
+</div>
+
+<!-- Slideshow -->
+<div id="slideshow"></div>
+
+<!-- Nav zones -->
+<div class="nav-zone" id="nav-prev" onclick="go(-1)"><div class="nav-arrow">‹</div></div>
+<div class="nav-zone" id="nav-next" onclick="go(1)"><div class="nav-arrow">›</div></div>
+
+<!-- Dots -->
+<div id="dots"></div>
+
+<!-- Caption -->
+<div id="caption-bar">
+  <div id="cap-date"></div>
+  <div id="cap-text"></div>
+</div>
+
+<!-- Progress -->
+<div id="progress"></div>
+
+<!-- Chapter overlay -->
+<div id="chapter-overlay"><div id="chapter-label"></div></div>
+
+<!-- Memory card -->
+<div id="memory-card">
+  <div class="mem-line big">这两年，我们一起走过了很多路</div>
+  <div class="mem-line small">从大滩村第一次偶遇，到新疆草原一起度过暴风雨的夜晚</div>
+  <div class="mem-line small spacer">你那么胆小，还是陪我一次次摔倒又站起来</div>
+
+  <div class="mem-line big">我们也吵过架，也闹过别扭</div>
+  <div class="mem-line small">但你总是第一个来找我</div>
+  <div class="mem-line small">偷偷记住我所有的习惯</div>
+  <div class="mem-line small spacer">偷偷给我准备了30个礼物，给我惊喜</div>
+
+  <div class="mem-line big">走了这么久，我知道了一件事</div>
+  <div class="mem-line big">你是我最想一直走下去的人</div>
+
+  <div class="mem-hint">· 点击继续 ·</div>
+</div>
+
+<!-- Proposal -->
+<div id="proposal">
+  <div class="p-eyebrow">· 这就是爱 ·</div>
+  <div class="p-main">嫁给我好吗？</div>
+  <div class="p-ring" onclick="showYes()">💍</div>
+  <button class="p-btn" onclick="showYes()">愿意</button>
+</div>
+
+<!-- Yes -->
+<div id="yes-screen">
+  <div class="y-hearts">❤️ ❤️ ❤️</div>
+  <div class="y-main">我爱你</div>
+  <div class="y-sub">以后的每一座山，都和你一起走</div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// PHOTO DATA
+// ─────────────────────────────────────────────
+const photos = [
+  // ── 初遇 ──
+  { f:"2024-04-13 - 大滩村徒步 - 第一次相遇（你）.JPG",     d:"2024.04.13", t:"大滩村徒步，第一次见到你",           c:"初遇" },
+  { f:"2024-04-13 - 大滩村徒步 - 第一次相遇(我).jpg",       d:"2024.04.13", t:"那时候还不知道，这是命运",           c:"初遇" },
+  { f:"2024-04-20 蟒山天池再次偶遇（你）.JPG",              d:"2024.04.20", t:"蟒山天池，又遇见了",                 c:"初遇" },
+  { f:"2024-04-20 蟒山天池再次偶遇（我）.JPG",              d:"2024.04.20", t:"这不是巧合，是缘分",                 c:"初遇" },
+  { f:"2024-05-02 青边口长城再次偶遇.JPG",                  d:"2024.05.02", t:"青边口长城，第三次相遇",             c:"初遇" },
+
+  // ── 心动 ──
+  { f:"2024-05-19 相约云蒙山.JPG",                          d:"2024.05.19", t:"第一次相约，云蒙山",             c:"心动" },
+  { f:"2024-06-23 牵手照片.JPG",                            d:"2024.06.23", t:"牵起你的手",                       c:"心动" },
+  { f:"2024-06-23 五台山日出.jpg",                          d:"2024.06.23", t:"五台山的日出，和你一起看",           c:"心动" },
+  { f:"2024-06-23 相约五台山，第一次2天线.JPG",             d:"2024.06.23", t:"第一次两天的旅途，五台山",           c:"心动" },
+  { f:"2024-06-23 在风暴中砥砺前行.JPG",                   d:"2024.06.23", t:"风暴里，我们并肩走",                c:"心动" },
+
+  // ── 我们的夏天 ──
+  { f:"2024-07-14 奥森 给宝宝拍漂亮照片.JPG",              d:"2024.07.14", t:"奥森，给你拍最美的照片",             c:"我们的夏天" },
+  { f:"2024-07-14 可爱的宝宝.JPG",                         d:"2024.07.14", t:"你真的很可爱",                      c:"我们的夏天" },
+  { f:"2024-07-14 漂亮宝宝.JPG",                           d:"2024.07.14", t:"也很好看",                        c:"我们的夏天" },
+  { f:"2024-07-26 海边合照.JPG",                           d:"2024.07.26", t:"秦皇岛，一起去海边",                c:"我们的夏天" },
+  { f:"2024-07-26 秦皇岛 一起去海边（合照）.JPG",          d:"2024.07.26", t:"海风，你，还有我",                  c:"我们的夏天" },
+  { f:"2024-07-27 秦皇岛 海边（我）.JPG",                  d:"2024.07.27", t:"秦皇岛的海",                        c:"我们的夏天" },
+  { f:"2024-07-28 秦皇岛 海边（你）.JPG",                  d:"2024.07.28", t:"你在海边的样子",                    c:"我们的夏天" },
+  { f:"2024-07-28 秦皇岛 欢快荡秋千（你）.JPG",            d:"2024.07.28", t:"开心到飞起来的你",                  c:"我们的夏天" },
+  { f:"2024-07-28 秦皇岛荡秋千（我）.JPG",                 d:"2024.07.28", t:"荡秋千，像个孩子",                  c:"我们的夏天" },
+  { f:"2024-08-07 第一场演唱会-张杰.jpg",                  d:"2024.08.07", t:"我们第一次一起看张杰演唱会",         c:"我们的夏天" },
+  { f:"2024-08-07 我们的第一场演唱会-张杰.jpg",            d:"2024.08.07", t:"《这就是爱》响起的时候，你在我身边", c:"我们的夏天" },
+  { f:"2024-08-10 坝上草原 潇洒的宝.JPG",                  d:"2024.08.10", t:"坝上草原，潇洒的你",                c:"我们的夏天" },
+  { f:"2024-08-10 坝上草原徒步（你）.JPG",                 d:"2024.08.10", t:"草原上的你",                        c:"我们的夏天" },
+  { f:"2024-08-10 坝上草原徒步（我）.JPG",                 d:"2024.08.10", t:"草原上的我",                        c:"我们的夏天" },
+  { f:"2024-08-12 坝上草原（合照）.JPG",                   d:"2024.08.12", t:"这片草原，好像专门为我们开的",        c:"我们的夏天" },
+
+  // ── 四季 ──
+  { f:"2024-09-29 第一次去动物园（合照）.JPG",              d:"2024.09.29", t:"第一次一起去动物园",                c:"四季" },
+  { f:"2024-10-05 天津 （你）.JPG",                        d:"2024.10.05", t:"天津的你",                          c:"四季" },
+  { f:"2024-10-05 天津（我）.JPG",                         d:"2024.10.05", t:"两个人的天津",                       c:"四季" },
+  { f:"2024-12-13 陪我滑雪 （合照）.jpg",                  d:"2024.12.13", t:"你那么胆小，还是陪我去滑雪了",       c:"四季" },
+  { f:"2024-12-29 一起过生日，特别的蛋糕.JPG",             d:"2024.12.29", t:"一起过生日，你准备了特别的蛋糕",     c:"四季" },
+  { f:"2024-12-29 在一起过的第一个生日，给我准备了很特别的蛋糕.jpg", d:"2024.12.29", t:"每一个细节都是你的心意", c:"四季" },
+
+  // ── 又一年 ──
+  { f:"2025-01-01 天津 元旦看烟花.JPG",                    d:"2025.01.01", t:"元旦，天津，一起看烟花",             c:"又一年" },
+  { f:"2025-01-01 元旦天津看烟花.JPG",                     d:"2025.01.01", t:"新的一年，还是和你",                c:"又一年" },
+  { f:"2025-02-21 来到了香港（你）.JPG",                   d:"2025.02.21", t:"第一次带你来香港",                   c:"又一年" },
+  { f:"2025-02-21 来到了香港（我）.JPG",                   d:"2025.02.21", t:"两个人的香港",                       c:"又一年" },
+  { f:"2025-02-22 香港 麦理浩径徒步（你）.JPG",            d:"2025.02.22", t:"麦理浩径，一起徒步",                c:"又一年" },
+  { f:"2025-02-22 香港 麦理浩径徒步（我）.JPG",            d:"2025.02.22", t:"又一条走过的山路",                  c:"又一年" },
+  { f:"2025-03-22 桃花顶徒步.JPG",                         d:"2025.03.22", t:"桃花顶，春天的徒步",                c:"又一年" },
+  { f:"2025-04-03 宝宝第一次生日 花花合照.JPG",            d:"2025.04.03", t:"你的第一个生日，鲜花和你",           c:"又一年" },
+  { f:"2025-04-03 宝宝第一个生日.JPG",                     d:"2025.04.03", t:"生日快乐，我的宝宝",                c:"又一年" },
+  { f:"2025-04-04 万桑古道追光（你）.JPG",                 d:"2025.04.04", t:"万桑古道，追光",                    c:"又一年" },
+  { f:"2025-04-04 万桑古道追光（我）.JPG",                 d:"2025.04.04", t:"追着光，一起走",                    c:"又一年" },
+  { f:"2025-05-18 海坨山谷徒步.JPG",                       d:"2025.05.18", t:"海坨山谷，又一段路",                c:"又一年" },
+  { f:"2025-05-24 秋林铺徒步.JPG",                         d:"2025.05.24", t:"秋林铺，一直走",                     c:"又一年" },
+  { f:"2025-06-16 新疆喀拉峻徒步，第一次户外帐篷（暴风雨来袭）.jpg", d:"2025.06.16", t:"新疆喀拉峻，帐篷里的暴风雨", c:"又一年" },
+  { f:"2025-06-17 新疆徒步-自由的我.JPG",                  d:"2025.06.17", t:"新疆，自由的我",                    c:"又一年" },
+  { f:"2025-06-17 新疆徒步自由的你.JPG",                   d:"2025.06.17", t:"新疆，自由的你",                    c:"又一年" },
+  { f:"2025-06-19 新疆徒步 趴着草地上拍照.JPG",            d:"2025.06.19", t:"趴在草地上，无忧无虑",              c:"又一年" },
+
+  // ── 更远的地方 ──
+  { f:"2025-08-10 上海迪士尼（你）.jpg",                   d:"2025.08.10", t:"迪士尼，你开心极了",                c:"更远的地方" },
+  { f:"2025-08-10 上海迪士尼（我）.jpg",                   d:"2025.08.10", t:"我也是",                            c:"更远的地方" },
+  { f:"2025-08-10 上海迪士尼烟花.jpg",                     d:"2025.08.10", t:"迪士尼的烟花，和你一起看",           c:"更远的地方" },
+  { f:"2025-10-03 一起回了汕头，画了个合照.jpg",           d:"2025.10.03", t:"一起回了汕头，画了合照",             c:"更远的地方" },
+
+  // ── 现在 ──
+  { f:"2026-01-03 同频同屏滑雪.JPG",                       d:"2026.01.03", t:"同频同屏，一起滑雪",                c:"现在" },
+  { f:"2026-01-17 30岁生日，听说没人给我过生日，你给我补了30个礼物.jpg", d:"2026.01.17", t:"你给我补了30个礼物，30岁生日", c:"现在" },
+  { f:"2026-01-17 宝宝给我过的30岁是生日.jpg",             d:"2026.01.17", t:"和你一起的30岁，是最好的生日",       c:"现在" },
+  { f:"2026-02-01 第二个雪季，走上刃了.JPG",               d:"2026.02.01", t:"第二个雪季，你走上刃了",             c:"现在" },
+  { f:"2026-03-07 滑雪 落日.jpg",                          d:"2026.03.07", t:"滑雪，落日，和你",                  c:"现在" },
+];
+
+const DURATION = 2000; // ms per slide
+
+// ─────────────────────────────────────────────
+// CANVAS: stars + concert light beams
+// ─────────────────────────────────────────────
+const cnv = document.getElementById('canvas');
+const ctx = cnv.getContext('2d');
+
+function resize() {
+  cnv.width = innerWidth;
+  cnv.height = innerHeight;
+}
+resize();
+addEventListener('resize', resize);
+
+const stars = Array.from({length: 220}, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  r: Math.random() * 1.4 + 0.2,
+  phase: Math.random() * Math.PI * 2,
+  speed: 0.003 + Math.random() * 0.006,
+}));
+
+// Stage spotlights sweeping from bottom corners
+const beams = [
+  { ox: 0.12, color: [110, 55, 220], angle: -35, swing: 18, speed: 0.00025, phase: 0 },
+  { ox: 0.88, color: [50, 110, 240], angle: 35,  swing: 18, speed: 0.00032, phase: 1.8 },
+  { ox: 0.50, color: [150, 70, 220], angle: 0,   swing: 12, speed: 0.00018, phase: 3.3 },
+];
+
+let t = 0;
+function draw() {
+  ctx.clearRect(0, 0, cnv.width, cnv.height);
+  t++;
+
+  // Beams from bottom
+  beams.forEach(b => {
+    const angle = b.angle + Math.sin(t * b.speed + b.phase) * b.swing;
+    const rad = angle * Math.PI / 180;
+    const x0 = b.ox * cnv.width;
+    const y0 = cnv.height;
+    const len = cnv.height * 1.6;
+    const ex = x0 + Math.sin(rad) * len;
+    const ey = y0 - Math.cos(rad) * len;
+    const w0 = 80, w1 = 300;
+
+    const nx = -Math.cos(rad), ny = Math.sin(rad); // perpendicular
+
+    const grad = ctx.createLinearGradient(x0, y0, ex, ey);
+    const [r,g,bl] = b.color;
+    grad.addColorStop(0,   `rgba(${r},${g},${bl},0.07)`);
+    grad.addColorStop(0.4, `rgba(${r},${g},${bl},0.04)`);
+    grad.addColorStop(1,   `rgba(${r},${g},${bl},0)`);
+
+    ctx.beginPath();
+    ctx.moveTo(x0 + nx*w0, y0 + ny*w0);
+    ctx.lineTo(x0 - nx*w0, y0 - ny*w0);
+    ctx.lineTo(ex - nx*w1, ey - ny*w1);
+    ctx.lineTo(ex + nx*w1, ey + ny*w1);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  });
+
+  // Stars
+  stars.forEach(s => {
+    const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+    ctx.beginPath();
+    ctx.arc(s.x * cnv.width, s.y * cnv.height, s.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,255,255,${a * 0.75})`;
+    ctx.fill();
+  });
+
+  requestAnimationFrame(draw);
+}
+draw();
+
+// ─────────────────────────────────────────────
+// BUILD DOM
+// ─────────────────────────────────────────────
+const slideshowEl = document.getElementById('slideshow');
+const dotsEl      = document.getElementById('dots');
+
+photos.forEach((p, i) => {
+  // Slide
+  const div = document.createElement('div');
+  div.className = 'slide';
+  div.id = `s${i}`;
+  const img = document.createElement('img');
+  img.src = encodeURIComponent(p.f).replace(/%20/g,' ');
+  img.alt = p.t;
+  img.loading = i < 4 ? 'eager' : 'lazy';
+  div.appendChild(img);
+  slideshowEl.appendChild(div);
+
+  // Dot
+  const dot = document.createElement('div');
+  dot.className = 'dot' + (i === 0 || p.c !== photos[i-1]?.c ? ' chapter-start' : '');
+  dotsEl.appendChild(dot);
+});
+
+// ─────────────────────────────────────────────
+// SLIDESHOW LOGIC
+// ─────────────────────────────────────────────
+let cur = 0;
+let timer = null;
+let progTimer = null;
+let started = false;
+
+const chNameEl  = document.getElementById('chapter-name');
+const cntEl     = document.getElementById('counter');
+const dateEl    = document.getElementById('cap-date');
+const textEl    = document.getElementById('cap-text');
+const progressEl = document.getElementById('progress');
+const overlayEl = document.getElementById('chapter-overlay');
+const labelEl   = document.getElementById('chapter-label');
+
+function showSlide(idx, skipAnim) {
+  document.querySelectorAll('.slide').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.dot').forEach(d => d.classList.remove('active'));
+  document.getElementById(`s${idx}`).classList.add('active');
+  dotsEl.children[idx].classList.add('active');
+
+  const p = photos[idx];
+  chNameEl.textContent = `· ${p.c} ·`;
+  cntEl.textContent    = `${idx+1} / ${photos.length}`;
+  dateEl.textContent   = p.d;
+  textEl.textContent   = p.t;
+
+  // Restart progress bar
+  clearTimeout(progTimer);
+  progressEl.style.transition = 'none';
+  progressEl.style.width = '0%';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    progressEl.style.transition = `width ${DURATION}ms linear`;
+    progressEl.style.width = '100%';
+  }));
+
+  // Preload next
+  if (idx + 1 < photos.length) {
+    const nxt = document.getElementById(`s${idx+1}`).querySelector('img');
+    if (nxt.loading === 'lazy') nxt.loading = 'eager';
+  }
+}
+
+function chapterTransition(name, cb) {
+  labelEl.textContent = name;
+  overlayEl.classList.add('show');
+  setTimeout(() => {
+    cb();
+    setTimeout(() => overlayEl.classList.remove('show'), 1200);
+  }, 700);
+}
+
+let memoryShown = false;
+
+function showMemoryCard() {
+  clearTimeout(timer);
+  const card = document.getElementById('memory-card');
+  card.classList.add('show');
+
+  // Stagger each line
+  const lines = card.querySelectorAll('.mem-line');
+  lines.forEach((line, i) => {
+    setTimeout(() => line.classList.add('visible'), 600 + i * 900);
+  });
+  // Show hint after all lines
+  const hint = card.querySelector('.mem-hint');
+  setTimeout(() => hint.classList.add('visible'), 600 + lines.length * 900 + 600);
+
+  card.addEventListener('click', () => {
+    card.classList.remove('show');
+    showProposal();
+  }, { once: true });
+}
+
+function advance() {
+  if (cur >= photos.length - 1) {
+    if (!memoryShown) { memoryShown = true; showMemoryCard(); }
+    return;
+  }
+  const nextIdx = cur + 1;
+  const newChapter = photos[nextIdx].c !== photos[cur].c;
+  cur = nextIdx;
+
+  if (newChapter) {
+    chapterTransition(photos[cur].c, () => {
+      showSlide(cur);
+      scheduleNext();
+    });
+  } else {
+    showSlide(cur);
+    scheduleNext();
+  }
+}
+
+function go(dir) {
+  clearTimeout(timer);
+  if (dir > 0) {
+    advance();
+  } else {
+    if (cur > 0) {
+      cur--;
+      showSlide(cur);
+      scheduleNext();
+    }
+  }
+}
+
+function scheduleNext() {
+  clearTimeout(timer);
+  timer = setTimeout(advance, DURATION);
+}
+
+function start() {
+  if (started) return;
+  started = true;
+  const intro = document.getElementById('intro');
+  intro.classList.add('out');
+  setTimeout(() => { intro.style.display = 'none'; }, 1800);
+
+  // First chapter transition
+  chapterTransition(photos[0].c, () => {
+    showSlide(0);
+    scheduleNext();
+  });
+}
+
+function showProposal() {
+  clearTimeout(timer);
+  const p = document.getElementById('proposal');
+  p.classList.add('show');
+}
+
+function showYes() {
+  document.getElementById('proposal').classList.remove('show');
+  document.getElementById('yes-screen').classList.add('show');
+}
+
+// ─────────────────────────────────────────────
+// INPUT
+// ─────────────────────────────────────────────
+document.getElementById('intro').addEventListener('click', start);
+
+document.addEventListener('keydown', e => {
+  if (!started) { start(); return; }
+  const card = document.getElementById('memory-card');
+  if (card.classList.contains('show') && (e.key === 'ArrowRight' || e.key === ' ')) {
+    card.click(); return;
+  }
+  if (e.key === 'ArrowRight' || e.key === ' ') go(1);
+  if (e.key === 'ArrowLeft') go(-1);
+});
+
+// Touch swipe
+let tx = 0;
+document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx;
+  if (!started) { start(); return; }
+  if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+});
+</script>
+</body>
+</html>
