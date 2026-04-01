@@ -121,11 +121,20 @@ body {
   pointer-events: auto;
 }
 
+@keyframes kb-zoom-in  { from { transform: scale(1);    } to { transform: scale(1.10); } }
+@keyframes kb-zoom-out { from { transform: scale(1.10); } to { transform: scale(1);    } }
+@keyframes kb-pan-r    { from { transform: scale(1.07) translateX(-2.5%); } to { transform: scale(1.07) translateX(2.5%);  } }
+@keyframes kb-pan-l    { from { transform: scale(1.07) translateX(2.5%);  } to { transform: scale(1.07) translateX(-2.5%); } }
+@keyframes kb-pan-u    { from { transform: scale(1.07) translateY(2%);    } to { transform: scale(1.07) translateY(-2%);   } }
+
 .slide img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: 3px;
+  animation-duration: 10s;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
   box-shadow:
     0 0  50px rgba(110, 60, 210, 0.35),
     0 0 120px rgba(60, 100, 240, 0.18),
@@ -686,10 +695,19 @@ const progressEl = document.getElementById('progress');
 const overlayEl = document.getElementById('chapter-overlay');
 const labelEl   = document.getElementById('chapter-label');
 
+const kbAnims = ['kb-zoom-in','kb-zoom-out','kb-pan-r','kb-pan-l','kb-pan-u'];
+
 function showSlide(idx, skipAnim) {
   document.querySelectorAll('.slide').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.dot').forEach(d => d.classList.remove('active'));
-  document.getElementById(`s${idx}`).classList.add('active');
+  const slide = document.getElementById(`s${idx}`);
+  slide.classList.add('active');
+  // Restart Ken Burns on the image
+  const img = slide.querySelector('img');
+  img.style.animation = 'none';
+  img.offsetHeight; // reflow
+  const anim = kbAnims[idx % kbAnims.length];
+  img.style.animation = `${anim} 10s linear both`;
   dotsEl.children[idx].classList.add('active');
 
   const p = photos[idx];

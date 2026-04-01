@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我们的故事</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow:hidden; width:100vw; height:100vh; display:flex; align-items:center; justify-content:center; font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+canvas { display:block; cursor:pointer; }
+#ui { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); display:flex; gap:12px; z-index:10; }
+.btn { padding:8px 22px; border:1px solid rgba(255,255,255,0.22); background:rgba(0,0,0,0.5); color:rgba(255,255,255,0.6); border-radius:24px; cursor:pointer; font-family:inherit; font-size:11px; letter-spacing:0.3em; transition:all .3s; backdrop-filter:blur(8px); }
+.btn:hover { background:rgba(255,255,255,0.1); color:#fff; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button class="btn" onclick="prevScene()">‹ 上一幕</button>
+  <button class="btn" id="pb" onclick="togglePlay()">⏸ 暂停</button>
+  <button class="btn" onclick="nextScene()">下一幕 ›</button>
+</div>
+<script>
+// ── Canvas ──────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const VW = 1600, VH = 900;
+let scale = 1, ox = 0, oy = 0;
+
+function resize() {
+  scale = Math.min(innerWidth/VW, innerHeight/VH);
+  canvas.width = innerWidth; canvas.height = innerHeight;
+  ox = (innerWidth - VW*scale)/2; oy = (innerHeight - VH*scale)/2;
+}
+resize(); addEventListener('resize', resize);
+
+function virt() { ctx.setTransform(scale,0,0,scale,ox,oy); }
+
+// ── Utils ────────────────────────────────────
+const lerp = (a,b,t) => a+(b-a)*t;
+const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
+const ease = t => t<.5?2*t*t:-1+(4-2*t)*t;
+const easeOut = t => 1-Math.pow(1-t,3);
+const rand = (a,b) => a+Math.random()*(b-a);
+
+// ── Particles ────────────────────────────────
+class PS {
+  constructor(cfg) { this.p=[]; this.cfg=cfg; this.on=true; }
+  emit(n) {
+    const c=this.cfg;
+    for(let i=0;i<n;i++) this.p.push({
+      x:rand(c.x0??0,c.x1??VW), y:rand(c.y0??-20,c.y1??0),
+      vx:rand(c.vx0??-1,c.vx1??1), vy:rand(c.vy0??1,c.vy1??3),
+      life:1, decay:rand(c.d0??.003,c.d1??.008),
+      r:rand(c.r0??2,c.r1??5), rot:rand(0,Math.PI*2), rv:rand(-.05,.05),
+      col:c.col??'#fff'
+    });
+  }
+  tick(dt) {
+    if(this.on) this.emit(this.cfg.rate??2);
+    this.p=this.p.filter(p=>p.life>0);
+    this.p.forEach(p=>{ p.x+=p.vx; p.y+=p.vy; p.rot+=p.rv; p.life-=p.decay; });
+  }
+  draw() {
+    this.p.forEach(p=>{
+      ctx.save(); ctx.globalAlpha=p.life;
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+      ctx.fillStyle=p.col; ctx.beginPath();
+      ctx.arc(0,0,p.r,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    });
+  }
+}
+
+const snow = new PS({x0:0,x1:VW,y0:-20,y1:0,vx0:-1,vx1:1,vy0:1.5,vy1:3.5,d0:.002,d1:.004,r0:2,r1:5,col:'rgba(255,255,255,.8)',rate:4});
+const rain = new PS({x0:0,x1:VW,y0:-20,y1:0,vx0:3,vx1:6,vy0:8,vy1:14,d0:.012,d1:.018,r0:1,r1:2.5,col:'rgba(180,200,255,.7)',rate:0});
+const hearts = new PS({x0:VW*.35,x1:VW*.65,y0:VH*.3,y1:VH*.5,vx0:-2,vx1:2,vy0:-5,vy1:-1,d0:.006,d1:.012,r0:8,r1:16,col:'#ff6b9e',rate:0});
+const leaves = new PS({x0:0,x1:VW,y0:-20,y1:0,vx0:-1,vx1:2,vy0:1,vy1:2.5,d0:.002,d1:.005,r0:3,r1:6,col:'#d4891e',rate:1});
+
+hearts.draw = function() {
+  this.p.forEach(p=>{
+    ctx.save(); ctx.globalAlpha=p.life*.9;
+    ctx.translate(p.x,p.y); ctx.scale(p.r/10,p.r/10);
+    ctx.fillStyle=p.col; ctx.beginPath();
+    ctx.moveTo(0,-5); ctx.bezierCurveTo(5,-10,12,-5,0,6);
+    ctx.bezierCurveTo(-12,-5,-5,-10,0,-5); ctx.fill();
+    ctx.restore();
+  });
+};
+
+// ── Background helpers ───────────────────────
+function gradBg(cols) {
+  const g=ctx.createLinearGradient(0,0,0,VH);
+  cols.forEach(([p,c])=>g.addColorStop(p,c));
+  ctx.fillStyle=g; ctx.fillRect(0,0,VW,VH);
+}
+
+function mountains(pts, col) {
+  ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(0,VH);
+  pts.forEach(([x,y])=>ctx.lineTo(x,y));
+  ctx.lineTo(VW,VH); ctx.closePath(); ctx.fill();
+}
+
+function pine(x,y,h) {
+  ctx.fillStyle='#2d5a2d';
+  ctx.beginPath(); ctx.moveTo(x,y-h); ctx.lineTo(x-h*.3,y); ctx.lineTo(x+h*.3,y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#1a3d1a';
+  ctx.beginPath(); ctx.moveTo(x,y-h*.65); ctx.lineTo(x-h*.38,y+h*.1); ctx.lineTo(x+h*.38,y+h*.1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#3d2a1a'; ctx.fillRect(x-h*.05,y,h*.1,h*.2);
+}
+
+function deciduous(x,y,h) {
+  ctx.fillStyle='#c47318'; ctx.beginPath(); ctx.arc(x,y-h*.55,h*.32,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#d4891e'; ctx.beginPath(); ctx.arc(x,y-h*.6,h*.28,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#3d2a1a'; ctx.fillRect(x-h*.05,y-h*.28,h*.1,h*.28);
+}
+
+// Stars
+const bgStars = Array.from({length:150},()=>({x:rand(0,VW),y:rand(0,VH*.65),r:rand(.4,1.8),ph:rand(0,Math.PI*2),sp:rand(.003,.01)}));
+function drawStars(t,a) {
+  bgStars.forEach(s=>{
+    const al=a*(0.3+0.7*(.5+.5*Math.sin(t*s.sp+s.ph)));
+    ctx.fillStyle=`rgba(255,255,255,${al})`;
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+  });
+}
+
+// Concert lights
+function concertLights(t, intensity=1) {
+  [{x:.15,c:[110,55,220],a:-20,sp:.0003,ph:0},{x:.85,c:[50,110,240],a:20,sp:.0004,ph:1.8},
+   {x:.5,c:[150,70,220],a:0,sp:.00018,ph:3.3},{x:.3,c:[200,80,180],a:10,sp:.0005,ph:.9},
+   {x:.7,c:[80,180,220],a:-10,sp:.00035,ph:2.4}].forEach(b=>{
+    const ang=(b.a+Math.sin(t*b.sp)*15)*Math.PI/180;
+    const x0=b.x*VW, y0=VH+80, len=VH*1.8;
+    const ex=x0+Math.sin(ang)*len, ey=y0-Math.cos(ang)*len;
+    const nx=-Math.cos(ang), ny=Math.sin(ang), w=130;
+    const g=ctx.createLinearGradient(x0,y0,ex,ey);
+    const [r,g2,bl]=b.c; const al=intensity*.1;
+    g.addColorStop(0,`rgba(${r},${g2},${bl},${al})`);
+    g.addColorStop(.6,`rgba(${r},${g2},${bl},${al*.35})`);
+    g.addColorStop(1,`rgba(${r},${g2},${bl},0)`);
+    ctx.beginPath();
+    ctx.moveTo(x0+nx*w*.3,y0+ny*w*.3); ctx.lineTo(x0-nx*w*.3,y0-ny*w*.3);
+    ctx.lineTo(ex-nx*w,ey-ny*w); ctx.lineTo(ex+nx*w,ey+ny*w);
+    ctx.fillStyle=g; ctx.fill();
+  });
+}
+
+function label(txt,x,y,sz,a,col='#fff',bold=false) {
+  ctx.save(); ctx.globalAlpha=a;
+  ctx.font=`${bold?600:300} ${sz}px 'PingFang SC','Microsoft YaHei',sans-serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle=col; ctx.fillText(txt,x,y);
+  ctx.restore();
+}
+
+// ── Character ────────────────────────────────
+// x,y = feet; h = height; dir = 1(right) or -1(left)
+// pose: stand walk fall getup celebrate kneel cover
+// t = scene time
+function drawPerson(x,y,h,dir,pose,t,colors) {
+  const s=h/120;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(dir,1);
+
+  const {hair,skin,top,bot,eye,long}=colors;
+
+  // Animation params
+  let wk=Math.sin(t*6);
+  let bob=pose==='walk'?Math.abs(wk)*-3*s:0;
+  let lL=0,lR=0,aL=0,aR=0,tilt=0,offY=0,hnod=0;
+
+  if(pose==='walk'){lL=wk*22;lR=-wk*22;aL=-wk*16;aR=wk*16;}
+  else if(pose==='fall'){tilt=42;offY=28*s;lL=32;lR=-18;aL=-55;aR=-38;}
+  else if(pose==='getup'){const p=clamp(t,0,1);tilt=lerp(42,0,easeOut(p));offY=lerp(28,0,easeOut(p))*s;lL=lerp(32,0,easeOut(p));lR=lerp(-18,0,easeOut(p));}
+  else if(pose==='celebrate'){aL=-138+Math.sin(t*4)*8;aR=138-Math.sin(t*4)*8;lL=Math.sin(t*3)*6;lR=-Math.sin(t*3)*6;bob=Math.sin(t*6)*-3*s;}
+  else if(pose==='kneel'){tilt=-8;lL=-22;lR=58;aR=-12;aL=-28;offY=18*s;}
+  else if(pose==='cover'){aL=-82;aR=-105;hnod=9;}
+
+  ctx.translate(0,-h+bob+offY);
+
+  // Legs
+  const hipY=h*.64, legLen=h*.34;
+  ctx.lineWidth=11*s; ctx.lineCap='round';
+  [[- 9*s,lL],[9*s,lR]].forEach(([lx,ang])=>{
+    ctx.save(); ctx.translate(lx,hipY); ctx.rotate(ang*Math.PI/180);
+    ctx.strokeStyle=bot; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,legLen); ctx.stroke();
+    ctx.restore();
+  });
+  // Shoes
+  ctx.fillStyle='#222';
+  [[-9*s,lL],[9*s,lR]].forEach(([lx,ang])=>{
+    ctx.save(); ctx.translate(lx,hipY+legLen); ctx.rotate(ang*Math.PI/180);
+    ctx.beginPath(); ctx.ellipse(0,0,9*s,5*s,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+  });
+
+  // Body with tilt
+  ctx.save(); ctx.translate(0,h*.30); ctx.rotate(tilt*Math.PI/180);
+  const bw=h*.22,bh=h*.36;
+  ctx.fillStyle=top; ctx.beginPath();
+  ctx.roundRect(-bw/2,0,bw,bh,5*s); ctx.fill();
+
+  // Arms
+  ctx.lineWidth=9*s; ctx.lineCap='round';
+  [[-bw/2+2*s,aL-15],[bw/2-2*s,aR+15]].forEach(([ax,ang],i)=>{
+    ctx.save(); ctx.translate(ax,bh*.1); ctx.rotate(ang*Math.PI/180);
+    ctx.strokeStyle=skin; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,h*.26); ctx.stroke();
+    // Hand
+    ctx.fillStyle=skin; ctx.beginPath(); ctx.arc(0,h*.26,7*s,0,Math.PI*2); ctx.fill();
+    // Ring box if kneeling, right arm
+    if(pose==='kneel'&&i===1){
+      ctx.fillStyle='#c0392b'; ctx.fillRect(-10*s,h*.26-12*s,20*s,14*s);
+      ctx.fillStyle='#e74c3c'; ctx.fillRect(-12*s,h*.26-16*s,24*s,6*s);
+      ctx.fillStyle='rgba(255,220,100,.95)';
+      ctx.beginPath(); ctx.arc(0,h*.26-14*s,3*s,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // Neck
+  ctx.fillStyle=skin; ctx.beginPath();
+  ctx.roundRect(-5*s,-12*s,10*s,13*s,3*s); ctx.fill();
+
+  // Head
+  const hcx=0, hcy=-(h*.14+4*s)+hnod*s, hr=h*.13;
+  ctx.fillStyle=skin; ctx.beginPath();
+  ctx.ellipse(hcx,hcy,hr*.92,hr,0,0,Math.PI*2); ctx.fill();
+
+  // Hair
+  ctx.fillStyle=hair;
+  if(long){
+    ctx.beginPath(); ctx.ellipse(hcx,hcy-hr*.1,hr,hr*.7,0,Math.PI,0); ctx.fill();
+    ctx.lineWidth=8*s; ctx.strokeStyle=hair; ctx.lineCap='round';
+    [[-1],[1]].forEach(([side])=>{
+      ctx.beginPath();
+      ctx.moveTo(hcx+side*hr*.85,hcy+hr*.2);
+      ctx.quadraticCurveTo(hcx+side*hr*1.2,hcy+hr*1.8,hcx+side*hr*.85,hcy+hr*3.6);
+      ctx.stroke();
+    });
+    ctx.lineWidth=14*s;
+    ctx.beginPath(); ctx.moveTo(hcx,hcy+hr*.5);
+    ctx.quadraticCurveTo(hcx+hr*.3,hcy+hr*2,hcx+hr*.2,hcy+hr*3.6); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.ellipse(hcx,hcy-hr*.1,hr*1.02,hr*.75,0,Math.PI,0); ctx.fill();
+    [-1,1].forEach(side=>{
+      ctx.beginPath();
+      ctx.arc(hcx+side*hr*.8,hcy+hr*.1,hr*.32,side>0?Math.PI*.2:Math.PI,side>0?0:Math.PI*1.8,side<0);
+      ctx.fill();
+    });
+  }
+
+  // Eyes
+  const ey2=hcy+hr*.15, esp=hr*.42;
+  ctx.fillStyle='#fff';
+  [-1,1].forEach(s2=>{ ctx.beginPath(); ctx.ellipse(hcx+s2*esp,ey2,hr*.18,hr*.22,0,0,Math.PI*2); ctx.fill(); });
+  ctx.fillStyle=eye;
+  [-1,1].forEach(s2=>{ ctx.beginPath(); ctx.ellipse(hcx+s2*esp,ey2,hr*.12,hr*.16,0,0,Math.PI*2); ctx.fill(); });
+  ctx.fillStyle='rgba(255,255,255,.8)';
+  [-1,1].forEach(s2=>{ ctx.beginPath(); ctx.arc(hcx+s2*esp+hr*.04,ey2-hr*.05,hr*.05,0,Math.PI*2); ctx.fill(); });
+
+  // Blush
+  if(long&&(pose==='cover'||pose==='celebrate')){
+    ctx.fillStyle='rgba(255,140,140,.3)';
+    [-1,1].forEach(s2=>{ ctx.beginPath(); ctx.ellipse(hcx+s2*(esp+hr*.18),ey2+hr*.1,hr*.22,hr*.1,0,0,Math.PI*2); ctx.fill(); });
+  }
+
+  // Mouth
+  ctx.strokeStyle='#c06060'; ctx.lineWidth=1.5*s; ctx.lineCap='round';
+  ctx.beginPath();
+  if(pose==='celebrate'||pose==='getup') ctx.arc(hcx,ey2+hr*.45,hr*.12,0,Math.PI);
+  else ctx.arc(hcx,ey2+hr*.38,hr*.1,.1,Math.PI-.1);
+  ctx.stroke();
+
+  ctx.restore(); // body tilt
+  ctx.restore(); // main
+}
+
+const HER={hair:'#2d1a0e',skin:'#fde5c8',top:'#e8708a',bot:'#7b5eb0',eye:'#5030a0',long:true};
+const HIM={hair:'#1a1a1a',skin:'#f5d0a8',top:'#3a6b9e',bot:'#2a3a50',eye:'#1a3050',long:false};
+
+// ── Lightning ────────────────────────────────
+let ltT=-99, ltPath=[];
+function lightning() {
+  ltT=st; ltPath=[];
+  let cx=rand(VW*.2,VW*.8), cy=0;
+  ltPath.push([cx,cy]);
+  while(cy<VH*.6){ cy+=rand(30,80); cx+=rand(-60,60); ltPath.push([cx,cy]); }
+}
+function drawLightning() {
+  const age=st-ltT; if(age>.3) return;
+  ctx.save(); ctx.strokeStyle=`rgba(220,220,255,${1-age/.3})`;
+  ctx.lineWidth=2; ctx.shadowColor='rgba(180,180,255,.8)'; ctx.shadowBlur=20;
+  ctx.beginPath(); ctx.moveTo(...ltPath[0]);
+  ltPath.slice(1).forEach(p=>ctx.lineTo(...p)); ctx.stroke();
+  ctx.restore();
+}
+
+// ── Scenes ───────────────────────────────────
+function scene0(t,dt) { // 初遇
+  leaves.tick(dt);
+  gradBg([[0,'#87CEEB'],[.55,'#c5e8f7'],[1,'#e8c050']]);
+  mountains([[0,680],[250,430],[500,540],[780,340],[1050,480],[1350,380],[1600,560]],`rgba(100,130,160,.5)`);
+  mountains([[0,730],[320,560],[700,640],[1050,540],[1400,610],[1600,670]],'#6a8a6a');
+  ctx.fillStyle='#8aa870'; ctx.fillRect(0,VH-170,VW,170);
+  // Path
+  ctx.fillStyle='#c8a878'; ctx.beginPath();
+  ctx.moveTo(620,VH-170); ctx.lineTo(980,VH-170); ctx.lineTo(VW,VH-50); ctx.lineTo(VW,VH); ctx.lineTo(0,VH); ctx.lineTo(0,VH-50); ctx.fill();
+  for(let i=0;i<6;i++) pine(80+i*110,VH-170,80+i%3*18);
+  for(let i=0;i<5;i++) deciduous(920+i*120,VH-170,68+i%3*14);
+  leaves.draw();
+
+  let hx,ex,hd,ed,hp,ep;
+  if(t<5){ const p=ease(t/5); hx=lerp(100,640,p); ex=lerp(VW-100,VW-580,p); hd=1;ed=-1;hp=ep='walk'; }
+  else if(t<8){ hx=640;ex=VW-580;hd=1;ed=-1;hp=ep='stand'; }
+  else { hx=650;ex=VW-650;hd=1;ed=-1;hp=ep='stand'; }
+
+  drawPerson(hx,VH-175,125,hd,hp,t,HIM);
+  drawPerson(ex,VH-175,112,ed,ep,t,HER);
+
+  const a=t>10?Math.min((t-10)/2,1):0;
+  label('2024.04.13',VW/2,75,21,a,'rgba(50,35,15,.85)');
+  label('大滩村，第一次见到你',VW/2,110,18,a,'rgba(50,35,15,.6)');
+}
+
+function scene1(t,dt) { // 心动 在一起
+  gradBg([[0,'#4a2a6a'],[.35,'#e8703a'],[.65,'#f4a460'],[1,'#7a3820']]);
+  // Sun glow
+  ctx.fillStyle='rgba(255,200,100,.25)'; ctx.beginPath(); ctx.ellipse(VW*.5,VH*.68,220,110,0,0,Math.PI*2); ctx.fill();
+  mountains([[0,VH],[0,VH*.58],[350,VH*.43],[700,VH*.52],[900,VH*.34],[1150,VH*.48],[1450,VH*.4],[VW,VH*.56],[VW,VH]],'rgba(35,22,55,.85)');
+  ctx.fillStyle='rgba(25,15,45,.92)'; ctx.fillRect(0,VH*.76,VW,VH*.24);
+  drawStars(t,.35);
+
+  let hx,ex,hp,ep;
+  if(t<4){ const p=ease(t/4); hx=lerp(150,680,p); ex=lerp(250,810,p); hp=ep='walk'; }
+  else{ hx=680;ex=810;hp=ep='stand'; }
+
+  drawPerson(hx,VH*.77,128,1,hp,t,HIM);
+  drawPerson(ex,VH*.77,115,1,ep,t,HER);
+
+  // Joined hand glow
+  if(t>4&&t<11){ const a=Math.min((t-4)/2,1)*Math.min((11-t)/1.5,1);
+    ctx.fillStyle=`rgba(255,180,180,${a*.5})`; ctx.beginPath(); ctx.arc(745,VH*.65,28,0,Math.PI*2); ctx.fill(); }
+
+  // Hearts
+  if(t>5&&t<12){ const ht=(t-5)*2;
+    for(let i=0;i<3;i++){ const hy=VH*.58-((ht+i*.8)%4)*22; const ha=1-((ht+i*.8)%4)/4;
+      ctx.fillStyle=`rgba(255,100,150,${ha*.8})`; ctx.font='22px serif'; ctx.fillText('♥',760+i*36,hy); } }
+
+  const a=Math.min(t/2.5,1)*Math.min((13-t)/2,1);
+  ctx.save(); ctx.shadowColor='rgba(180,100,255,.7)'; ctx.shadowBlur=25;
+  label('2024.06.10',VW/2,VH*.23,22,a,'rgba(255,220,200,.9)');
+  label('在一起了',VW/2,VH*.23+46,38,a,'#fff',true);
+  ctx.restore();
+}
+
+function scene2(t,dt) { // 滑雪
+  snow.on=true; snow.tick(dt);
+  gradBg([[0,'#a8c4e0'],[.5,'#d5e8f5'],[1,'#eef4f8']]);
+  mountains([[0,VH],[0,VH*.48],[220,VH*.22],[520,VH*.38],[830,VH*.18],[1120,VH*.35],[1420,VH*.26],[VW,VH*.48],[VW,VH]],'#ddeeff');
+  for(let i=0;i<7;i++) pine(60+i*90,VH*.42,75+i%3*12);
+  ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(0,VH*.42,VW,VH*.58);
+  snow.draw();
+
+  // Him watching
+  drawPerson(110,VH*.73,122,1,'stand',t,HIM);
+
+  // Her progression
+  const p1=4,p2=7.5,p3=11.5,p4=13.5;
+  let hx,hy,pose,pt;
+  if(t<p1){ const p=t/p1; hx=lerp(VW*.75,VW*.48,p); hy=lerp(VH*.54,VH*.67,p); pose='walk'; pt=t; }
+  else if(t<p1+.8){ hx=VW*.48;hy=VH*.67+14;pose='fall';pt=0; }
+  else if(t<p2){ hx=VW*.48;hy=VH*.67;pose='getup';pt=(t-p1-.8)/(p2-p1-.8); }
+  else if(t<p3){ const p=(t-p2)/(p3-p2); hx=lerp(VW*.48,VW*.32,p);hy=VH*.67;pose='walk';pt=t; }
+  else if(t<p3+.7){ hx=VW*.32;hy=VH*.67+12;pose='fall';pt=0; }
+  else if(t<p4){ hx=VW*.32;hy=VH*.67;pose='getup';pt=(t-p3-.7)/(p4-p3-.7); }
+  else { const p=clamp((t-p4)/(16-p4),0,1); hx=lerp(VW*.32,VW*.12,p); hy=VH*.7; pose=t>p4+.8?'celebrate':'walk';pt=t; }
+
+  // Fall stars
+  if((t>p1&&t<p1+.7)||(t>p3&&t<p3+.6)){
+    for(let i=0;i<6;i++){ const a=(i/6)*Math.PI*2;
+      ctx.fillStyle='#ffdd00'; ctx.font='18px serif';
+      ctx.fillText('★',hx+Math.cos(a)*28,hy-22+Math.sin(a)*18); }
+  }
+
+  drawPerson(hx,hy,112,1,pose,pt,HER);
+
+  const a1=t>2&&t<p4?1:0, a2=t>=p4?Math.min((t-p4)/1.5,1):0;
+  if(a1>0) label('你那么胆小，还是一次次站起来',VW/2,58,22,a1,'#3a4a6a');
+  if(a2>0) label('你做到了！',VW/2,58,36,a2,'#2a4a6a',true);
+}
+
+function scene3(t,dt) { // 演唱会
+  gradBg([[0,'#04000a'],[1,'#0a0520']]);
+  ctx.fillStyle='rgba(100,60,200,.12)'; ctx.beginPath(); ctx.ellipse(VW*.5,VH,VW*.5,VH*.35,0,0,Math.PI*2); ctx.fill();
+  concertLights(t*1000,1);
+  drawStars(t,.6);
+
+  // Crowd
+  ctx.fillStyle='rgba(8,4,18,.85)';
+  for(let i=0;i<32;i++){ const cx=(i*52)%VW; const cy=VH*.72+Math.sin(i)*12; const ch=55+i%4*8;
+    ctx.beginPath(); ctx.arc(cx,cy-ch*.8,ch*.18,0,Math.PI*2); ctx.fill();
+    ctx.fillRect(cx-ch*.14,cy-ch*.65,ch*.28,ch*.45);
+    if(i%3>0){ ctx.fillRect(cx-ch*.38,cy-ch*.62,ch*.1,ch*.32); ctx.fillRect(cx+ch*.28,cy-ch*.62,ch*.1,ch*.32); }
+  }
+
+  // Stage
+  ctx.fillStyle='#150e28'; ctx.fillRect(VW*.08,VH*.6,VW*.84,VH*.06);
+  // Performer spotlight
+  ctx.save(); ctx.fillStyle='rgba(255,235,160,.88)'; ctx.shadowColor='rgba(255,200,80,.9)'; ctx.shadowBlur=50;
+  ctx.beginPath(); ctx.arc(VW*.5,VH*.46,17,0,Math.PI*2); ctx.fill();
+  ctx.fillRect(VW*.5-9,VH*.46+17,18,48); ctx.shadowBlur=0; ctx.restore();
+
+  drawPerson(VW*.42,VH*.68,122,1,'celebrate',t,HIM);
+  drawPerson(VW*.58,VH*.68,110,-1,'celebrate',t,HER);
+
+  const sa=t>3.5?Math.min((t-3.5)/2,1)*Math.min((14-t)/2,1):0;
+  ctx.save(); ctx.shadowColor='rgba(180,120,255,.8)'; ctx.shadowBlur=30;
+  label('《这就是爱》',VW/2,VH*.12,44,sa,'#fff',true);
+  ctx.restore();
+  label('2024.08.07  ·  张杰演唱会',VW/2,VH*.12+60,18,sa,'rgba(255,255,255,.45)');
+}
+
+function scene4(t,dt) { // 新疆暴风雨
+  const st2=clamp(t/5,0,1);
+  rain.on=t>3; rain.tick(dt);
+  gradBg([[0,`rgba(${lerp(95,18,st2)},${lerp(115,22,st2)},${lerp(75,28,st2)},1)`],[.5,`rgba(${lerp(55,12,st2)},${lerp(75,15,st2)},${lerp(48,18,st2)},1)`],[1,'#3d4f28']]);
+
+  // Moving clouds
+  ctx.fillStyle=`rgba(25,25,38,${.28+st2*.55})`;
+  for(let i=0;i<9;i++){ const cx=((i*240+t*18)%(VW+280))-140; const cy=65+i%3*48;
+    ctx.beginPath(); ctx.ellipse(cx,cy,130,55,0,0,Math.PI*2); ctx.fill(); }
+
+  mountains([[0,VH*.65],[320,VH*.4],[650,VH*.5],[960,VH*.36],[1280,VH*.46],[VW,VH*.42],[VW,VH*.65]],'rgba(38,52,30,.55)');
+  ctx.fillStyle='#3e5828'; ctx.fillRect(0,VH*.65,VW,VH*.35);
+  ctx.fillStyle='#2e4818'; ctx.fillRect(0,VH*.66,VW,18);
+
+  if(t>3) rain.draw();
+
+  // Lightning trigger
+  if(t>5&&Math.random()<.008) lightning();
+  drawLightning();
+
+  // Tent
+  const tx=VW*.45, ty=VH*.65;
+  ctx.fillStyle='#e09040';
+  ctx.beginPath(); ctx.moveTo(tx-115,ty); ctx.lineTo(tx,ty-98); ctx.lineTo(tx+115,ty); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#b86828'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='rgba(70,35,8,.85)'; ctx.beginPath(); ctx.arc(tx,ty,33,Math.PI*1.12,Math.PI*1.88); ctx.fill();
+
+  // Peeking
+  if(t>7){ const pp=Math.min((t-7)/1.5,1);
+    ctx.globalAlpha=pp;
+    [[-22,HIM],[20,HER]].forEach(([dx,col])=>{
+      const py=ty-16+lerp(28,0,easeOut(pp));
+      ctx.fillStyle=col.skin; ctx.beginPath(); ctx.arc(tx+dx,py,20,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=col.hair; ctx.beginPath(); ctx.arc(tx+dx,py-7,20,Math.PI,0); ctx.fill();
+    });
+    ctx.globalAlpha=1;
+  }
+
+  const ca=Math.min(t/2.5,1)*Math.min((15-t)/2,1);
+  label('2025.06  ·  新疆喀拉峻',VW/2,48,20,ca,'rgba(215,215,175,.85)');
+  label('帐篷里的暴风雨，一起扛过去',VW/2,82,22,ca*(t>4?1:0),'rgba(215,215,175,.9)');
+}
+
+function scene5(t,dt) { // 求婚
+  hearts.tick(dt);
+  gradBg([[0,'#04000a'],[1,'#0a0520']]);
+  drawStars(t*1.8,.8);
+  concertLights(t*1000+4800,1.5);
+
+  // Crowd bg
+  ctx.globalAlpha=.28; ctx.fillStyle='#0a0520';
+  for(let i=0;i<42;i++){ const cx=(i*40)%VW; ctx.beginPath(); ctx.arc(cx,VH*.73,9,0,Math.PI*2); ctx.fill(); ctx.fillRect(cx-7,VH*.73+9,14,28); }
+  ctx.globalAlpha=1;
+
+  // Vignette
+  const vg=ctx.createRadialGradient(VW/2,VH/2,180,VW/2,VH/2,VW*.65);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.65)');
+  ctx.fillStyle=vg; ctx.fillRect(0,0,VW,VH);
+
+  const BY=VH*.78;
+  if(t<5){ const p=ease(t/5);
+    drawPerson(lerp(280,VW*.42,p),BY,128,1,'walk',t,HIM);
+    drawPerson(lerp(VW*.65,VW*.58,p),BY,115,-1,'walk',t,HER);
+  } else if(t<8){
+    drawPerson(VW*.42,BY,128,1,'stand',t,HIM);
+    drawPerson(VW*.58,BY,115,-1,'celebrate',t,HER);
+  } else {
+    const kp=clamp((t-8)/2,0,1);
+    drawPerson(VW*.42,BY+lerp(0,18,easeOut(kp)),128,1,kp>.8?'kneel':'stand',t,HIM);
+    drawPerson(VW*.60,BY,115,-1,t>10?'cover':'celebrate',t,HER);
+
+    if(t>9.5){ const ra=Math.min((t-9.5)/1,1);
+      ctx.save(); ctx.globalAlpha=ra; ctx.shadowColor='rgba(255,200,50,.9)'; ctx.shadowBlur=28;
+      ctx.font='30px serif'; ctx.fillText('💍',VW*.42+52,BY-78); ctx.restore(); }
+
+    if(t>11){
+      hearts.rate=3; hearts.draw();
+      ctx.save(); ctx.shadowColor='rgba(180,100,255,.9)'; ctx.shadowBlur=55;
+      label('嫁给我好吗',VW/2,VH*.2,74,Math.min((t-11)/2,1),'#fff',true);
+      ctx.restore();
+    }
+    if(t>14) label('以后的每一座山，都和你一起走',VW/2,VH*.2+96,24,Math.min((t-14)/2,1),'rgba(255,210,255,.88)');
+  }
+
+  if(t<6) label('2026.04.03  ·  张杰演唱会',VW/2,48,18,Math.min(t/2,1)*.6,'rgba(195,175,255,.85)');
+}
+
+const SCENES=[
+  {fn:scene0,dur:15,title:'EPISODE 01  ·  初 遇'},
+  {fn:scene1,dur:13,title:'EPISODE 02  ·  心 动'},
+  {fn:scene2,dur:16,title:'EPISODE 03  ·  雪坡上的她'},
+  {fn:scene3,dur:14,title:'EPISODE 04  ·  演唱会'},
+  {fn:scene4,dur:15,title:'EPISODE 05  ·  风暴之夜'},
+  {fn:scene5,dur:22,title:'EPISODE 06  ·  今 晚'},
+];
+
+// ── Scene manager ────────────────────────────
+let cur=0, st=0, tt=0, playing=true, inTrans=false, transT=0, nextIdx=0, transTitle='';
+let last=null;
+const TO=.8,TT=2,TI=.8;
+
+function goTo(idx){ if(inTrans||idx<0||idx>=SCENES.length) return; inTrans=true; transT=0; nextIdx=idx; transTitle=SCENES[idx].title; }
+function nextScene(){ goTo(cur+1); }
+function prevScene(){ goTo(cur-1); }
+function togglePlay(){ playing=!playing; document.getElementById('pb').textContent=playing?'⏸ 暂停':'▶ 播放'; }
+
+function drawTrans(t2){
+  const tot=TO+TT+TI;
+  if(t2<TO){ ctx.fillStyle=`rgba(0,0,0,${ease(t2/TO)})`; ctx.fillRect(0,0,VW,VH); }
+  else if(t2<TO+TT){
+    ctx.fillStyle='#000'; ctx.fillRect(0,0,VW,VH);
+    const a=Math.min((t2-TO)/.5,1)*Math.min((TO+TT-t2)/.4,1);
+    const parts=transTitle.split('  ·  ');
+    if(parts.length===2){
+      label(parts[0],VW/2,VH/2-28,14,a*.55,'rgba(180,140,255,1)');
+      ctx.save(); ctx.shadowColor='rgba(140,80,255,.8)'; ctx.shadowBlur=30;
+      label(parts[1],VW/2,VH/2+22,38,a,'#fff',true);
+      ctx.restore();
+    } else { label(transTitle,VW/2,VH/2,32,a,'#fff',true); }
+  } else {
+    ctx.fillStyle=`rgba(0,0,0,${ease(1-(t2-TO-TT)/TI)})`; ctx.fillRect(0,0,VW,VH);
+  }
+}
+
+function loop(ts){
+  if(!last) last=ts;
+  const dt=Math.min((ts-last)/1000,.05); last=ts;
+  if(playing){ st+=dt; tt+=dt; }
+
+  virt();
+  ctx.clearRect(0,0,VW,VH);
+  SCENES[cur].fn(st,dt);
+
+  if(inTrans){
+    transT+=dt;
+    drawTrans(transT);
+    if(transT>TO&&transT<TO+.05){
+      cur=nextIdx; st=0;
+      snow.p=[]; snow.on=false; rain.p=[]; rain.on=false; hearts.p=[]; hearts.rate=0;
+    }
+    if(transT>=TO+TT+TI) inTrans=false;
+  } else if(playing&&st>SCENES[cur].dur){
+    if(cur<SCENES.length-1) goTo(cur+1); else playing=false;
+  }
+
+  ctx.setTransform(1,0,0,1,0,0);
+  requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('click', ()=>{ if(!inTrans) goTo(cur<SCENES.length-1?cur+1:cur); });
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
